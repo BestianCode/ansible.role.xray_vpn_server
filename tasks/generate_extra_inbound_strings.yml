@@ -8,7 +8,18 @@
     inbound_network: "{{ current_inbound.network | default(xray_network_type) }}"
     public_dns: "{{ current_inbound.external_dns_name | default(current_inbound.dns_name | default(xray_dns_name)) }}"
     public_port: "{{ current_inbound.external_port | default(current_inbound.port) }}"
-    amnezia_address: "{{ current_inbound.amnezia_address | default('') }}"
+    amnezia_address: >-
+      {% if current_inbound.amnezia_address is defined -%}
+      {{ current_inbound.amnezia_address }}
+      {%- elif inbound_security != 'reality' and inbound_network == 'ws' -%}
+      {{ groups.get(xray_amnezia_ingress_group | default(''), [])
+         | map('extract', hostvars)
+         | selectattr('xray_proxy_dns_name', 'defined')
+         | selectattr('xray_proxy_dns_name', 'equalto', public_dns)
+         | selectattr('ansible_host', 'defined')
+         | map(attribute='ansible_host')
+         | first | default('') }}
+      {%- endif %}
     include_amnezia: "{{ inbound_security != 'reality' and inbound_network == 'ws' and amnezia_address != '' and amnezia_address != public_dns }}"
     dial_addresses: "{{ [public_dns, amnezia_address] if include_amnezia else [public_dns] }}"
     profile_user: "{{ item.0 }}"
