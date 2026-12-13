@@ -1,132 +1,53 @@
-# Role Description
+# Xray VPN Server
 
-This Ansible role automates the setup of a Xray VPN Server on a remote host. The role installs the Xray VPN Server, configures the server, and sets up the VPN users.
-
-## Default Variables
-
-For more information on default variables, please refer to the `defaults/main.yml` file.
+Installs Xray on a Linux host with systemd, configures VLESS users and inbounds,
+and prints client URLs. The role restarts Xray on each run and enables a daily
+restart at 04:00 server time.
 
 ## Installation
 
-* __This role should be used together with ansible-galaxy collection bestiancode.nginx_ssl to manage SSL certificates__
-* Galaxy: https://galaxy.ansible.com/ui/repo/published/bestiancode/nginx_ssl/
-* GitHub: https://github.com/BestianCode/ansible.collection.nginx_ssl
-
-You can install this collection and role using the `ansible-galaxy` command:
-
 ```bash
-ansible-galaxy collection install bestiancode.nginx_ssl
 ansible-galaxy role install bestiancode.xray_vpn_server
 ```
 
-Alternatively, you can create a `requirements.yml` file and use it to install all collections and roles at once:
-
-```bash
-ansible-galaxy collection install -r requirements.yml --force
-ansible-galaxy role install -r requirements.yml --force
-```
-
-Here's a sample `requirements.yml` file:
-
-```yaml
-collections:
-  - name: bestiancode.sysadmin
-  - name: bestiancode.nginx_ssl
-
-roles:
-  - name: bestiancode.xray_vpn_server
-```
+For TLS on Xray itself, provision the certificate and key first. The role copies
+them from `/etc/letsencrypt/live/<xray_ssl_name>/` when Xray starts.
+[bestiancode.nginx_ssl](https://galaxy.ansible.com/ui/repo/published/bestiancode/nginx_ssl/)
+can provision these certificates.
 
 ## Usage
 
-Here's a sample `playbook`:
+This example serves VLESS over WebSocket and TLS on port 8443. Generate a UUID
+with `uuidgen` for each user and override the built-in example users.
 
 ```yaml
-- hosts:
-    - all
+- hosts: vpn
   become: true
-  tags:
-    - basic
-    - init
   roles:
-    - bestiancode.sysadmin.initial_setup
-
-- hosts:
-    - web
-  become: true
-  tags:
-    - nginx
-  roles:
-    # If collections are not defined here, it is mandatory to specify prefix bestiancode.nginx_ssl!
-    - bestiancode.nginx_ssl.install
-    - bestiancode.nginx_ssl.letsencrypt
-    - bestiancode.nginx_ssl.reload
-    # Add other roles here
-
-- hosts:
-    - web
-  become: true
-  tags:
-    - nginx
-  collections:
-    # If collections are defined here...
-    - bestiancode.nginx_ssl
-  roles:
-    # If you defined collections, prefix bestiancode.nginx_ssl is not needed.
-    - install
-    - letsencrypt
-    - reload
-
-- hosts:
-    - signal
-  become: true
-  tags:
-    - signal
-  roles:
-    - bestiancode.xray_vpn_server
-
-#...
-# - other constructions can be here
-#...
+    - role: bestiancode.xray_vpn_server
+      vars:
+        xray_dns_name: vpn.example.com
+        xray_port: 8443
+        xray_users:
+          - uid: REPLACE_WITH_GENERATED_UUID
+            name: alice
 ```
 
-## Parameters
+The default WebSocket path is `/maps`. To deploy only extra inbounds, omit
+`xray_port` and configure `xray_extra_inbounds`. See
+[defaults/main.yml](defaults/main.yml) for examples of WebSocket behind a TLS
+proxy, direct TLS, and TCP with REALITY. For proxied inbounds, `port` is the
+Xray listener and `external_port` is the port advertised in client URLs.
+Configure the proxy separately.
 
-```yaml
-#
-# Xray VPN Server connection strings will be provided as the latest step of the ansible role
-#
-# If you use port 443, you have to disable catching of default port 443 by Nginx
-# catch_default_443: false
-# if not 443, you can use default catching
-# catch_default_443: true
-#
-xray_dns_name: "{{ ansible_host }}"
-xray_ssl_name: "{{ xray_dns_name }}"
+## AmneziaVPN on Android
 
-xray_port: 8443
-xray_path: /maps
+For extra WebSocket inbounds, set `xray_amnezia_ingress_group` to the inventory
+group containing the public entry hosts. The role matches the public DNS name
+to a host's `xray_proxy_dns_name` and uses that host's `ansible_host` as the
+dial address. You can also set `amnezia_address` on an individual inbound.
 
-# Don't use default UIDs, for a security reasons! Generate your own!
-#
-# Use the following command to generate a new UUID:
-#
-# uuidgen
-#
-xray_users:
-  - { uid: "E6AA699D-8642-4767-8C98-DB93F958A48B", name: "John" }
-  - { uid: "39ADD62B-B607-4C56-866F-364F4056EF83", name: "Vika" }
-  - { uid: "A1B2C3D4-E5F6-7890-1234-56789ABCDEF0", name: "Michael" }
-  - { uid: "B2C3D4E5-F678-9012-3456-789ABCDE1234", name: "Sophia" }
-  - { uid: "C3D4E5F6-7890-1234-5678-9ABCDEF12345", name: "David" }
-  - { uid: "D4E5F678-9012-3456-789A-BCDEF1234567", name: "Emma" }
-  - { uid: "E5F67890-1234-5678-9ABC-DEF123456789", name: "James" }
-  - { uid: "F6789012-3456-789A-BCDE-F123456789AB", name: "Olivia" }
-  - { uid: "67890123-4567-89AB-CDEF-123456789ABC", name: "Daniel" }
-  - { uid: "78901234-5678-9ABC-DEF1-23456789ABCD", name: "Ava" }
-```
-
-## URLs
-
-- **GitHub**: https://github.com/BestianCode/ansible.role.xray_vpn_server
-- **Ansible Galaxy**: https://galaxy.ansible.com/bestiancode/xray_vpn_server
+When the dial address differs from the public name, the role prints a second
+URL marked `-Amnezia`. TLS SNI and WebSocket Host use the public name so they
+survive the hostname-to-IP substitution in affected Android clients.
+[AmneziaVPN issue #3091](https://github.com/amnezia-vpn/amnezia-client/issues/3091)
