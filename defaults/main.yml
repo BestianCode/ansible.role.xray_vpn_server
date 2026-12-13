@@ -37,7 +37,7 @@ xray_ssl_name: "{{ xray_dns_name }}"
 
 xray_path: /maps
 
-xray_ver: v26.2.6
+xray_ver: v26.11.9
 xray_url: "https://github.com/XTLS/Xray-core/releases/download/{{xray_ver}}"
 
 xray_folder: /usr/local/xray
